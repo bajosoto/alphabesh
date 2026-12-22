@@ -1,11 +1,15 @@
 """Build Alphabesh: the normal alphabet drawn in the style of Aurebesh.
 
-Usage: python build_alphabesh.py OUTPUT.ttf   (needs fontTools)
+Usage: python build_alphabesh.py [--bold] OUTPUT.ttf   (needs fontTools)
 
 All shapes are drawn here; nothing is copied from the Aurebesh font. Only its
 proportions are matched, so both fonts sit together on a line: small letters
 are 614 units tall with 123-unit strokes, and capitals are the same shapes at
 1.1x, reaching 20 units below the baseline.
+
+The bold is the same drawing with every edge pushed outwards, then squeezed
+back to the same height. Letters whose gaps would close are drawn with wider
+gaps first.
 """
 import math
 import sys
@@ -19,6 +23,8 @@ h = T / 2
 TOP, MID, BOT = H - h, H / 2, h  # stroke centre lines
 CAP = 1.1
 CUT = 34  # how far slanted stroke ends lean
+BOLD = (28, 14)  # how far the bold pushes edges out: sideways, up and down
+BOLD_MARKS = (15, 9)  # the same for punctuation and symbols
 
 
 def area(p):
@@ -88,19 +94,36 @@ def dw(dx, dy, t=T):
     return t * math.hypot(1, dx / dy)
 
 
+def thicken(cs, ex, ey):
+    """Push every edge out by ex sideways and ey up and down."""
+    k = ex / ey
+    return [[(x, y / k) for x, y in _offset([(x, y * k) for x, y in p], ex, True)] for p in cs]
+
+
+def embolden(cs, w, grow=BOLD):
+    """Bold version of a shape: same height, same space on both sides."""
+    ex, ey = grow
+    k = H / (H + 2 * ey)
+    new = thicken(cs, ex, ey)
+    lo, hi = (lambda v: (min(v), max(v)))([x for p in cs for x, y in p])
+    nlo, nhi = (lambda v: (min(v), max(v)))([x for p in new for x, y in p])
+    return [[(x - nlo + lo, (y + ey) * k) for x, y in p] for p in new], w + (nhi - nlo) - (hi - lo)
+
+
 def octagon(w, c, y0=BOT, y1=TOP):
     l, r = h, w - h
     return [(l + c, y0), (r - c, y0), (r, y0 + c), (r, y1 - c), (r - c, y1), (l + c, y1), (l, y1 - c), (l, y0 + c)]
 
 
-def letters():
+def letters(bold=False):
     g = {}
     c = 105
+    gap = 2 * BOLD[0] if bold else 0  # gaps that must survive the bold
     # A: flat-topped, like an Aurebesh trapezoid
     w, top = 640, 176
     a = (w - top) / 2
     lw = dw(a, H)
-    g["A"] = (P((0, 0), (lw, 0), (w / 2, H - 104), (w - lw, 0), (w, 0), (w - a, H), (a, H)) + R(w / 2 - 84, 60, w / 2 + 84, 172), w)
+    g["A"] = (P((0, 0), (lw, 0), (w / 2, H - 104), (w - lw, 0), (w, 0), (w - a, H), (a, H)) + (R(150, 96, w - 150, 196) if bold else R(w / 2 - 84, 60, w / 2 + 84, 172)), w)
     w = 540
     g["B"] = (P((0, 0), (w - 100, 0), (w, 100), (w, 235), (w - 66, MID + 4), (w - 24, 372), (w - 24, H - 92), (w - 116, H), (0, H))
               + [hole([(T, 112), (w - 148, 112), (w - T, 137), (w - T, 217), (w - 160, 254), (T, 254)]),
@@ -110,8 +133,8 @@ def letters():
     w = 570
     g["D"] = (C([(h, BOT), (w - h - 150, BOT), (w - h, BOT + 150), (w - h, TOP - 150), (w - h - 150, TOP), (h, TOP)]), w)
     w = 500
-    g["E"] = (S([(w - 10, TOP), (h, TOP), (h, BOT), (w - 10, BOT)], start=CUT, end=CUT) + R(T + 56, MID - 56, w - 50, MID + 56), w + 14)
-    g["F"] = (S([(w - 10, TOP), (h, TOP), (h, 0)], start=CUT) + R(T + 56, MID - 76, w - 60, MID + 40), w + 14)
+    g["E"] = (S([(w - 10, TOP), (h, TOP), (h, BOT), (w - 10, BOT)], start=CUT, end=CUT) + R(T + 56 + gap * .8, MID - 56 + gap / 7, w - 50, MID + 56 - gap / 7), w + 14)
+    g["F"] = (S([(w - 10, TOP), (h, TOP), (h, 0)], start=CUT) + R(T + 56 + gap * .8, MID - 76, w - 60, MID + 40 - gap / 4), w + 14)
     w = 570
     g["G"] = (S([(w - 30, TOP), (h + c, TOP), (h, TOP - c), (h, BOT + c), (h + c, BOT), (w - h, BOT), (w - h, MID + 20), (w - 280, MID + 20)], start=CUT, end=-CUT), w)
     w = 560
@@ -120,8 +143,8 @@ def letters():
     w = 470
     g["J"] = (S([(w - h, H), (w - h, BOT + c), (w - h - c, BOT), (h + c - 20, BOT), (h, BOT + c - 20), (h, 236)], end=0), w)
     # K: arms kept apart from the stem, like the Aurebesh A
-    w = 580
-    g["K"] = (R(0, 0, T, H) + P((T + 46, MID), (w - 150, H), (w, H), (w - 246, MID), (w, 0), (w - 150, 0)), w)
+    w = 580 + gap * .8
+    g["K"] = (R(0, 0, T, H) + P((T + 46 + gap * .8, MID), (w - 150, H), (w, H), (w - 246, MID), (w, 0), (w - 150, 0)), w)
     w = 470
     g["L"] = (S([(h, H), (h, BOT), (w - 10, BOT)], end=CUT), w + 14)
     w = 700
@@ -136,6 +159,8 @@ def letters():
               + [hole([(T, 294), (w - 158, 294), (w - T, 329), (w - T, H - 153), (w - 158, H - 116), (T, H - 116)])], w)
     w = 610
     g["Q"] = (S([(w - h - c, BOT), (h + c, BOT), (h, BOT + c), (h, TOP - c), (h + c, TOP), (w - h - c, TOP), (w - h, TOP - c), (w - h, 190)]) + P((w - 300, 250), (w - 150, 250), (w + 40, 0), (w - 110, 0)) + R(w - 180, 0, w - 90, T), w + 40)
+    if bold:  # closed ring: the slit beside the tail would clog
+        g["Q"] = (C(octagon(w, c)) + P((w - 270, 210), (w - 150, 210), (w + 40, 0), (w - 150, 0)), w + 40)
     w = 550
     g["R"] = (P((0, 0), (T, 0), (T, 188), (w - 290, 188), (w - 152, 0), (w, 0), (w - 142, 194), (w - 106, 194), (w - 14, 290), (w - 14, H - 106), (w - 120, H), (0, H))
               + [hole([(T, 304), (w - 162, 304), (w - T - 14, 332), (w - T - 14, H - 147), (w - 168, H - 116), (T, H - 116)])], w)
@@ -159,17 +184,19 @@ def letters():
     w = 600
     e = dw(420, H)
     g["X"] = (P((0, 0), (e, 0), (w / 2, 212), (w - e, 0), (w, 0), (w / 2 + e / 2 + 2, MID), (w, H), (w - e, H), (w / 2, H - 212), (e, H), (0, H), (w / 2 - e / 2 - 2, MID)), w)
-    w = 600
-    g["Y"] = (P((w / 2 - h, 0), (w / 2 + h, 0), (w / 2 + h, 262), (w, H), (w - 154, H), (w / 2, 384), (154, H), (0, H), (w / 2 - h, 262)), w)
+    # Y: a square lowercase y, because a forked Y looks like the Aurebesh V
+    w, b = 560, 90
+    g["Y"] = (S([(h, H), (h, 300 + b), (h + b, 300), (w - h, 300)]) + S([(w - h, H), (w - h, BOT + b), (w - h - b, BOT), (60, BOT)], end=CUT), w)
     w = 540
     g["Z"] = (P((0, 0), (w - 34, 0), (w, T), (190, T), (w, H - 110), (w, H), (34, H), (0, H - T), (350, H - T), (0, 110)), w)
     return g
 
 
-def figures():
+def figures(bold=False):
     g = {}
+    dot = 28 if bold else 46  # half the width of the dot in the zero
     w, c, b = 520, 105, 84
-    g["0"] = (C(octagon(w, c)) + R(w / 2 - 46, MID - 60, w / 2 + 46, MID + 60), w)
+    g["0"] = (C(octagon(w, c)) + R(w / 2 - dot, MID - 60, w / 2 + dot, MID + 60), w)
     g["1"] = (P((150, 0), (150 + T, 0), (150 + T, H), (150, H), (0, H - 150), (0, H - 290), (150, H - 156)), 150 + T)
     g["2"] = (S([(24, TOP), (w - h - b, TOP), (w - h, TOP - b), (w - h, MID + b - 6), (w - h - b + 6, MID), (h + b - 6, MID), (h, MID - b + 6), (h, BOT), (w - 24, BOT)], start=-CUT, end=CUT), w)
     g["3"] = (S([(24, TOP), (w - h - b, TOP), (w - h, TOP - b), (w - h, BOT + b), (w - h - b, BOT), (24, BOT)], start=-CUT, end=-CUT) + R(110, MID - 58, w - T + 5, MID + 58), w)
@@ -186,8 +213,9 @@ def move(cs, dx=0, dy=0):
     return [[(x + dx, y + dy) for x, y in p] for p in cs]
 
 
-def punctuation():
+def punctuation(bold=False):
     g = {}
+    q2 = 195 if bold else 168  # distance between the halves of a double quote
     dot = R(0, 0, T, T)
     tail = P((0, T), (T, T), (T, 20), (50, -92), (0, -92))
     q = P((0, H), (108, H), (108, H - 130), (52, H - 226), (0, H - 226))  # closing quote
@@ -205,9 +233,9 @@ def punctuation():
     g["?"] = (ask + move(dot, w / 2 - 20 - h), w)
     g["\u00bf"] = ([outer([(w - x, H - y) for x, y in p]) for p in g["?"][0]], w)
     g["'"] = (P((0, H), (108, H), (92, H - 226), (16, H - 226)), 108)
-    g['"'] = (g["'"][0] + move(g["'"][0], 168), 276)
+    g['"'] = (g["'"][0] + move(g["'"][0], q2), q2 + 108)
     g["\u2019"], g["\u2018"] = (q, 108), (qo, 108)
-    g["\u201d"], g["\u201c"] = (q + move(q, 168), 276), (qo + move(qo, 168), 276)
+    g["\u201d"], g["\u201c"] = (q + move(q, q2), q2 + 108), (qo + move(qo, q2), q2 + 108)
     g["\u201a"], g["\u201e"] = (tail, T), (tail + move(tail, 183), 183 + T)
     g["-"] = g["\u2010"] = g["\u2011"] = g["\u00ad"] = (R(0, MID - 56, 300, MID + 56), 300)
     g["\u2013"], g["\u2014"] = (R(0, MID - 56, 512, MID + 56), 512), (R(0, MID - 56, 900, MID + 56), 900)
@@ -276,7 +304,7 @@ BELOW = {
 }
 
 
-def build(path):
+def build(path, bold=False):
     glyphs, cmap = {".notdef": (C([(h, BOT), (400, BOT), (400, TOP), (h, TOP)]), 460, 41)}, {}
 
     def add(cp, contours, width, side):
@@ -284,7 +312,13 @@ def build(path):
         glyphs[name] = (contours, width, side)
         cmap[cp] = name
 
-    base = letters()
+    plain = letters(bold)
+    fat = embolden if bold else (lambda cs, w, grow=None: (cs, w))
+    base = {ch: fat(*v) for ch, v in plain.items()}
+    accents, below = ACCENTS, BELOW
+    if bold:
+        accents = {m: move(thicken(cs, 14, 5), 0, 5) for m, cs in ACCENTS.items()}
+        below = {m: thicken(cs, 14, 5) for m, cs in BELOW.items()}
     big = lambda cs: [[(x * CAP, y * CAP - 20) for x, y in p] for p in cs]
     # Tight sides where the shape is open or slanted, wider next to a straight stem
     tight = set("ATVWXYZJ")
@@ -295,14 +329,14 @@ def build(path):
         cs = [list(p) for p in cs]
         for m in marks:
             if m in ACCENTS:
-                cs += move(ACCENTS[m], w / 2, H + 40)
+                cs += move(accents[m], w / 2, H + 40)
             else:
-                cs += move(BELOW[m], w / 2)
+                cs += move(below[m], w / 2)
         if upper:
             if marks and any(m in ACCENTS for m in marks):
                 k = big(base[ch][0])
                 for m in marks:
-                    k += move(ACCENTS[m], w * CAP / 2, 685) if m in ACCENTS else move(BELOW[m], w * CAP / 2, -20)
+                    k += move(accents[m], w * CAP / 2, 685) if m in ACCENTS else move(below[m], w * CAP / 2, -20)
                 cs = k
             else:
                 cs = big(cs)
@@ -320,19 +354,20 @@ def build(path):
     add(0x131, base["I"][0], base["I"][1], side("I"))
 
     def special(up, low, cs, w):
+        cs, w = fat(cs, w)
         add(low, cs, w, 45)
         if up:
             add(up, big(cs), w * CAP, 45)
 
-    a, e, o = base["A"], base["E"], base["O"]
+    a, e, o = plain["A"], plain["E"], plain["O"]
     special(0xC6, 0xE6, P((0, 0), (dw(232, H), 0), (232 + dw(232, H), H), (232, H)) + R(170, 110, 440, 226) + move(e[0], 370), 370 + e[1])
     special(0x152, 0x153, S([(560, TOP), (h + 105, TOP), (h, TOP - 105), (h, BOT + 105), (h + 105, BOT), (560, BOT)]) + move(e[0], 440), 440 + e[1])
     special(0xD8, 0xF8, o[0] + D(60, -30, 460, H + 30, 80), o[1])
-    special(0xD0, 0xF0, move(base["D"][0], 40) + R(0, MID - 50, 320, MID + 50), base["D"][1] + 40)
-    special(0x141, 0x142, move(base["L"][0], 60) + P((0, 210), (0, 310), (320, 420), (320, 320)), base["L"][1] + 60)
+    special(0xD0, 0xF0, move(plain["D"][0], 40) + R(0, MID - 50, 320, MID + 50), plain["D"][1] + 40)
+    special(0x141, 0x142, move(plain["L"][0], 60) + P((0, 210), (0, 310), (320, 420), (320, 320)), plain["L"][1] + 60)
     special(0xDE, 0xFE, R(0, 0, T, H) + move(C([(h, 150), (400, 150), (460, 210), (460, 404), (400, 464), (h, 464)]), 0), 522)
-    s = base["S"]
-    special(0x1E9E, 0xDF, s[0] + move(s[0], s[1] + 60), 2 * s[1] + 60)
+    s, sp = plain["S"], 130 if bold else 60
+    special(0x1E9E, 0xDF, s[0] + move(s[0], s[1] + sp), 2 * s[1] + sp)
 
     for cp, parts in ((0xFB00, "FF"), (0xFB01, "FI"), (0xFB02, "FL"), (0xFB03, "FFI"), (0xFB04, "FFL")):
         cs, x = [], 0
@@ -341,10 +376,10 @@ def build(path):
             x += base[ch][1] + 2 * side(ch)
         add(cp, cs, x - 2 * side(parts[-1]), 52)
 
-    for ch, (cs, w) in figures().items():
-        add(ord(ch), cs, w, 50)
-    for ch, (cs, w) in punctuation().items():
-        add(ord(ch), cs, w, 50)
+    for ch, v in figures(bold).items():
+        add(ord(ch), *fat(*v), 50)
+    for ch, v in punctuation(bold).items():
+        add(ord(ch), *fat(*v, BOLD_MARKS), 50)
     for cp, w in ((0x20, 420), (0xA0, 420), (0x2002, 512), (0x2003, 1024), (0x2009, 210), (0x200A, 100), (0x202F, 210), (0x200B, 0)):
         add(cp, [], w, 0)
 
@@ -373,19 +408,21 @@ def build(path):
         metrics[name][1] = gl.xMin if gl.numberOfContours else 0
     fb.setupHorizontalMetrics({k: tuple(v) for k, v in metrics.items()})
     fb.setupHorizontalHeader(ascent=799, descent=-215, lineGap=102)
-    fb.setupNameTable({"familyName": "Alphabesh", "styleName": "Regular", "fullName": "Alphabesh Regular", "psName": "Alphabesh-Regular",
-                       "uniqueFontIdentifier": "Alphabesh 1.0", "version": "Version 1.0",
+    style = "Bold" if bold else "Regular"
+    fb.setupNameTable({"familyName": "Alphabesh", "styleName": style, "fullName": f"Alphabesh {style}", "psName": f"Alphabesh-{style}",
+                       "uniqueFontIdentifier": "Alphabesh Bold 1.1" if bold else "Alphabesh 1.1", "version": "Version 1.1",
                        "copyright": "Copyright (c) 2026, bajosoto (https://github.com/bajosoto/alphabesh)",
                        "description": "The normal alphabet drawn in the style of Aurebesh.",
                        "licenseDescription": "This Font Software is licensed under the SIL Open Font License, Version 1.1. "
                                              "This license is available with a FAQ at: https://openfontlicense.org",
                        "licenseInfoURL": "https://openfontlicense.org"})
     fb.setupOS2(sTypoAscender=799, sTypoDescender=-215, sTypoLineGap=102, usWinAscent=830, usWinDescent=215,
-                sxHeight=H, sCapHeight=655, usWeightClass=400, fsSelection=0x40)
+                sxHeight=H, sCapHeight=655, usWeightClass=700 if bold else 400, fsSelection=0x20 if bold else 0x40)
+    fb.font["head"].macStyle = 1 if bold else 0
     fb.setupPost()
     fb.save(path)
     print(f"{path}: {len(cmap)} characters")
 
 
 if __name__ == "__main__":
-    build(sys.argv[1])
+    build(sys.argv[-1], bold="--bold" in sys.argv[1:-1])
